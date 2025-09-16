@@ -1,5 +1,6 @@
 
 import { models, sequelize  } from '../models/index.js';
+import { UniqueConstraintError } from 'sequelize'; 
 const { SalaryComponent, EmployeeSalaryStructure, Employee } = models;
 
 export const getEmployeeList = async (req, res) => {
@@ -115,24 +116,56 @@ export const getSalaryComponents = async (req, res) => {
 };
 
 export const createSalaryComponent = async (req, res) => {
-    const { name, type, is_days_based } = req.body;
+    // Note: I added is_base_component to match your model definition
+    const { name, type, is_days_based, is_base_component } = req.body;
     try {
-        const newComponent = await SalaryComponent.create({ name, type, is_days_based });
+        const newComponent = await SalaryComponent.create({
+            name,
+            type,
+            is_days_based,
+            is_base_component
+        });
         res.status(201).json(newComponent);
     } catch (error) {
+        // Check if the error is the specific one for a unique constraint violation
+        if (error instanceof UniqueConstraintError) {
+            // Send a user-friendly message with a 409 Conflict status code
+            return res.status(409).json({ message: `A salary component with the name '${name}' already exists.` });
+        }
+
+        // For any other unexpected errors, send a generic server error
+        console.error("Error creating salary component:", error); // Good practice to log the full error on the server
         res.status(500).json({ message: 'Error creating salary component', error: error.message });
     }
 };
 
 export const updateSalaryComponent = async (req, res) => {
     const { id } = req.params;
-    const { name, type, is_days_based } = req.body;
+    const { name, type, is_days_based, is_base_component } = req.body;
     try {
         const component = await SalaryComponent.findByPk(id);
-        if (!component) return res.status(404).json({ message: 'Component not found.' });
-        await component.update({ name, type, is_days_based });
+        if (!component) {
+            return res.status(404).json({ message: 'Component not found.' });
+        }
+
+        // Update the component with all fields
+        await component.update({
+            name,
+            type,
+            is_days_based,
+            is_base_component
+        });
+
         res.status(200).json(component);
+
     } catch (error) {
+        // Here is the fix: Check for the specific unique constraint error
+        if (error instanceof UniqueConstraintError) {
+            return res.status(409).json({ message: `Another salary component with the name '${name}' already exists.` });
+        }
+
+        // Fallback for other server errors
+        console.error("Error updating salary component:", error);
         res.status(500).json({ message: 'Error updating salary component', error: error.message });
     }
 };
